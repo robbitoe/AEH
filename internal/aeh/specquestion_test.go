@@ -478,3 +478,15 @@ func TestSpecQuestionAddedReviewCursor(t *testing.T) {
 		t.Fatal("repeated an approved role")
 	}
 }
+
+// An answered cursor says it waits for the next run: the run, not the answer, resumes it.
+func TestSpecCursorSummaryBeforeTheRun(t *testing.T) {
+	c := SpecCursor{Question: "Which?", Task: "T1", Phase: "implement", Role: "implementer", Profile: "p", Provider: "x"}
+	if s := c.Summary(); !strings.Contains(s, "paused at cursor") {
+		t.Fatal(s)
+	}
+	c.Answer = "this one"
+	if s := c.Summary(); !strings.Contains(s, "answered, resumes on the next aeh run") || strings.Contains(s, "resumed") {
+		t.Fatal(s)
+	}
+}

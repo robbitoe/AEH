@@ -18,7 +18,9 @@ type agentOutput struct {
 
 // readAgentOutput parses the tar of /out. Only directories and regular files are
 // accepted, at most maxFiles files and maxTotal bytes; anything else is the agent's
-// failure (agentContentError), named by its path.
+// failure (agentContentError), named by its path. docker cp leaves sockets out of the
+// archive, so a socket in /out is dropped rather than refused as on the host: nothing of
+// it reaches the host either way, and the manifest check still requires its files.
 func readAgentOutput(r io.Reader, maxFiles int, maxTotal int64) (agentOutput, error) {
 	out := agentOutput{Files: map[string][]byte{}}
 	// The stream limit leaves room for tar headers and padding beyond the content.

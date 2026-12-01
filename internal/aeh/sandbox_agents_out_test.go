@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // outTar builds a docker cp style archive of /out.
@@ -183,5 +185,44 @@ func TestDockerSandboxedBookReview(t *testing.T) {
 	}
 	if r := st.Rounds[0]; r.Review == nil || r.Review.Status != "approve" || len(r.Questions) != 2 {
 		t.Fatalf("review: %+v", r)
+	}
+}
+
+// docker cp drops sockets and keeps FIFOs: a socket in /out is left behind, and a FIFO is
+// refused as the agent's failure. Both read back from a real engine.
+func TestDockerReadBackOfSpecialFiles(t *testing.T) {
+	s, _ := dockerSandbox(t, SandboxConfig{})
+	for _, tc := range []struct {
+		name, make string
+		refused    bool
+	}{
+		// busybox syslogd binds /dev/log; cp -a recreates that socket inside /out.
+		{"socket", "syslogd && sleep 1 && cp -a /dev/log /out/s.sock", false},
+		{"fifo", "mkfifo /out/f", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name := fmt.Sprintf("aeh-test-special-%s-%d", tc.name, time.Now().UnixNano())
+			t.Cleanup(func() { _, _ = s.d.admin("rm", "-f", name) })
+			if out, err := s.d.admin("run", "--name", name, "--network", "none", s.image.ID, "sh", "-c",
+				"mkdir /out && echo hi > /out/a.txt && "+tc.make); err != nil {
+				t.Fatalf("prepare: %v %s", err, out)
+			}
+			var got agentOutput
+			err := s.readBack(context.Background(), name, "/out", func(r io.Reader) error {
+				var err error
+				got, err = readAgentOutput(r, 4, 100)
+				return err
+			})
+			var content *agentContentError
+			if tc.refused {
+				if !errors.As(err, &content) {
+					t.Fatalf("want the agent's failure: %v", err)
+				}
+				return
+			}
+			if err != nil || len(got.Files) != 1 || string(got.Files["a.txt"]) != "hi\n" {
+				t.Fatalf("want only a.txt: %+v %v", got, err)
+			}
+		})
 	}
 }
