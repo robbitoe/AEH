@@ -196,8 +196,9 @@ func TestDockerReadBackOfSpecialFiles(t *testing.T) {
 		name, make string
 		refused    bool
 	}{
-		// busybox syslogd binds /dev/log; cp -a recreates that socket inside /out.
-		{"socket", "syslogd && sleep 1 && cp -a /dev/log /out/s.sock", false},
+		// busybox syslogd binds /dev/log after it daemonizes: wait for the socket, then
+		// cp -a recreates it inside /out.
+		{"socket", "syslogd && for i in $(seq 50); do test -S /dev/log && break; sleep 0.1; done && cp -a /dev/log /out/s.sock && test -S /out/s.sock", false},
 		{"fifo", "mkfifo /out/f", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
