@@ -72,9 +72,11 @@ func agentTerminal(out string) (question string, invalid bool) {
 }
 
 func (c SpecCursor) Summary() string {
+	// An answered cursor has not resumed yet: the next aeh run starts the new attempt and
+	// then clears the cursor.
 	action := "paused at cursor"
 	if c.Answer != "" {
-		action = "resumed from cursor"
+		action = "answered, resumes on the next aeh run"
 	}
 	return fmt.Sprintf("SPEC-QUESTION: %s; %s; task %s, %s, role %s, profile %s, provider %s, ladder index %d, retries used %d",
 		c.Question, action, c.Task, c.Phase, c.Role, discoveryDiagnostic(c.Profile), discoveryDiagnostic(c.Provider), c.LadderIndex, c.RetriesUsed)
